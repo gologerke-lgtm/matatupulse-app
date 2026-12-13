@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MatatuPulse — Nairobi Routes & Fares</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --accent: #f59e0b; --ok: #10b981; --danger: #ef4444; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 14px; max-width: 480px; margin-inline: auto; padding-bottom: 48px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    h1 { font-size: 1.2rem; margin: 0; color: var(--accent); }
+    .card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; border: 1px solid #334155; }
+    .stat-label { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .summary { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat-val { font-size: 1.2rem; font-weight: 700; margin-top: 4px; color: var(--ok); }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+    .tab-btn { background: #1e293b; color: var(--muted); border: 1px solid #334155; padding: 9px; border-radius: 10px; font-weight: 600; font-size: 0.82rem; margin: 0; }
+    .tab-btn.active { background: var(--accent); color: #451a03; border-color: var(--accent); }
+    input, select, button { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: var(--text); font-size: 0.9rem; margin-bottom: 9px; }
+    button { background: var(--accent); color: #451a03; font-weight: 700; border: none; cursor: pointer; }
+    button.sec { background: #334155; color: var(--text); font-size: 0.76rem; padding: 6px 10px; width: auto; margin: 0; }
+    button.log-btn { background: var(--ok); color: #022c22; font-size: 0.78rem; padding: 6px 10px; width: auto; margin: 0; }
+    .route-item { padding: 11px 0; border-bottom: 1px solid #334155; }
+    .route-item:last-child { border-bottom: none; }
+    .route-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .badge { font-size: 0.66rem; background: #451a03; color: #fcd34d; padding: 2px 7px; border-radius: 6px; font-weight: 700; }
+    .meta { font-size: 0.75rem; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+    .fare-pill { font-size: 0.95rem; font-weight: 800; color: var(--ok); }
+    .peak-toggle { display: flex; justify-content: space-between; align-items: center; }
+    .del-btn { background: transparent; color: var(--danger); width: auto; padding: 4px 8px; margin: 0; font-size: 0.85rem; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="icon.svg" alt="MatatuPulse" />
+      <h1>MatatuPulse</h1>
+    </div>
+    <div style="display:flex;gap:6px;">
+      <button class="sec" id="modeBtn" onclick="togglePeak()">Off-Peak</button>
+      <button class="sec" onclick="exportCSV()">CSV</button>
+    </div>
+  </header>
+
+  <div class="card summary">
+    <div>
+      <div class="stat-label">Today's Fare Spend</div>
+      <div class="stat-val" id="todaySpend">KES 0</div>
+    </div>
+    <div>
+      <div class="stat-label">This Month Total</div>
+      <div class="stat-val" id="monthSpend" style="color:var(--accent);">KES 0</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" id="tabRoutes" onclick="switchTab('Routes')">Routes & Fares</button>
+    <button class="tab-btn" id="tabAdd" onclick="switchTab('Add')">+ Save Route</button>
+    <button class="tab-btn" id="tabLog" onclick="switchTab('Log')">Trip Log</button>
+  </div>
+
+  <div id="viewRoutes">
+    <div class="card">
+      <input type="text" id="searchInput" placeholder="Search stage, road, or route no (e.g. Kahawa, 45, CBD)..." oninput="render()" />
+      <select id="corridorFilter" onchange="render()">
+        <option value="ALL">All Corridors</option>
+        <option value="Thika Road">Thika Road</option>
+        <option value="Waiyaki Way">Waiyaki Way & Westlands</option>
+        <option value="Mombasa Road">Mombasa Road & South B/C</option>
+        <option value="Ngong Road">Ngong Road & Kilimani</option>
+        <option value="Lang'ata & Rongai">Lang'ata & Rongai</option>
+        <option value="Eastlands">Eastlands & Jogoo Rd</option>
+        <option value="Custom">My Saved Routes</option>
+      </select>
+      <div id="routesList"></div>
+    </div>
+  </div>
+
+  <div id="viewAdd" class="hidden">
+    <div class="card">
+      <div class="stat-label" style="margin-bottom:8px;">Add Custom Matatu / Boda Stage Route</div>
+      <input type="text" id="rNo" placeholder="Route No / Sacco (e.g. 44 / Super Metro)" />
+      <input type="text" id="rFrom" placeholder="Boarding Stage (e.g. Kahawa Sukari)" />
+      <input type="text" id="rTo" placeholder="Destination Stage (e.g. Archives CBD)" />
+      <input type="text" id="rStops" placeholder="Key Stops (e.g. Kenyatta Univ, Roysambu, Pangani)" />
+      <input type="number" id="rOff" placeholder="Off-Peak Fare (KES)" inputmode="numeric" />
+      <input type="number" id="rPeak" placeholder="Peak / Rain Fare (KES)" inputmode="numeric" />
+      <button onclick="saveCustomRoute()">Save Offline Route</button>
+    </div>
+  </div>
+
+  <div id="viewLog" class="hidden">
+    <div class="card">
+      <div class="stat-label" style="margin-bottom:8px;">Quick Manual Fare Entry</div>
+      <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
+        <input type="text" id="mTrip" placeholder="Trip (e.g. Kahawa -> CBD)" />
+        <input type="number" id="mFare" placeholder="KES" inputmode="numeric" />
+      </div>
+      <button onclick="logManualTrip()">+ Log Fare</button>
+    </div>
+    <div class="card">
+      <div class="stat-label" style="margin-bottom:8px;">Recent Commute History</div>
+      <div id="tripsList"></div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_ROUTES = [
+      { id: "r1", no: "44 / 45", corridor: "Thika Road", from: "Kahawa / Githurai", to: "CBD (Archives / Odeon)", stops: "KU, Clayworks, Roysambu, Muthaiga, Pangani", offPeak: 70, peak: 100 },
+      { id: "r2", no: "237 / 145", corridor: "Thika Road", from: "Thika / Ruiru", to: "CBD (Tea Room / Koja)", stops: "Juja, Kahawa, Githurai, Allsops, Ngara", offPeak: 100, peak: 150 },
+      { id: "r3", no: "105 / 115", corridor: "Waiyaki Way", from: "CBD (Odeon / Koja)", to: "Westlands / Kangemi / Kikuyu", stops: "Museum Hill, Sarit, ABC Place, Uthiru", offPeak: 60, peak: 100 },
+      { id: "r4", no: "33 / 34", corridor: "Mombasa Road", from: "CBD (Railways / GPO)", to: "JKIA / Syokimau / Mlolongo", stops: "Nyayo Stadium, Belle Vue, Cabanas, Gateway", offPeak: 80, peak: 120 },
+      { id: "r5", no: "111 / 46", corridor: "Ngong Road", from: "CBD (Railways / Kencom)", to: "Kilimani / Adams / Ngong", stops: "KNH, Prestige, Junction Mall, Karen", offPeak: 70, peak: 110 },
+      { id: "r6", no: "125 / 126", corridor: "Lang'ata & Rongai", from: "CBD (Railways)", to: "Lang'ata / Ongata Rongai", stops: "Nyayo, T-Mall, Wilson, Bomas, Multimedia", offPeak: 80, peak: 130 },
+      { id: "r7", no: "58 / 23", corridor: "Eastlands", from: "CBD (Bus Station / Ambassadeur)", to: "Buruburu / Umoja / Donholm", stops: "Muthurwa, City Stadium, Makadara, Jericho", offPeak: 50, peak: 80 }
+    ];
+
+    const STORE_KEY = "matatupulse_v1";
+    let state = JSON.parse(localStorage.getItem(STORE_KEY)) || {
+      isPeak: false,
+      customRoutes: [],
+      trips: []
+    };
+
+    function persist() {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      render();
+    }
+
+    function togglePeak() {
+      state.isPeak = !state.isPeak;
+      persist();
+    }
+
+    function switchTab(tab) {
+      ["Routes", "Add", "Log"].forEach(t => {
+        document.getElementById("view" + t).classList.toggle("hidden", t !== tab);
+        document.getElementById("tab" + t).classList.toggle("active", t === tab);
+      });
+    }
+
+    function saveCustomRoute() {
+      const no = document.getElementById("rNo").value.trim() || "Local";
+      const from = document.getElementById("rFrom").value.trim();
+      const to = document.getElementById("rTo").value.trim();
+      const stops = document.getElementById("rStops").value.trim() || "Direct stage";
+      const offPeak = Number(document.getElementById("rOff").value);
+      const peak = Number(document.getElementById("rPeak").value) || offPeak;
+      if (!from || !to || offPeak <= 0) return alert("Enter boarding stage, destination, and fare.");
+
+      state.customRoutes.unshift({
+        id: "c_" + Date.now(),
+        no,
+        corridor: "Custom",
+        from,
+        to,
+        stops,
+        offPeak,
+        peak
+      });
+      ["rNo", "rFrom", "rTo", "rStops", "rOff", "rPeak"].forEach(id => (document.getElementById(id).value = ""));
+      switchTab("Routes");
+      persist();
+    }
+
+    function logRouteTrip(routeId) {
+      const all = [...state.customRoutes, ...DEFAULT_ROUTES];
+      const r = all.find(x => x.id === routeId);
+      if (!r) return;
+      const fare = state.isPeak ? r.peak : r.offPeak;
+      state.trips.unshift({
+        id: Date.now(),
+        label: `${r.from} -> ${r.to}`,
+        no: r.no,
+        fare,
+        mode: state.isPeak ? "Peak" : "Off-Peak",
+        date: new Date().toISOString().slice(0, 10)
+      });
+      persist();
+    }
+
+    function logManualTrip() {
+      const label = document.getElementById("mTrip").value.trim();
+      const fare = Number(document.getElementById("mFare").value);
+      if (!label || fare <= 0) return alert("Enter trip description and KES fare.");
+      state.trips.unshift({
+        id: Date.now(),
+        label,
+        no: "Manual",
+        fare,
+        mode: state.isPeak ? "Peak" : "Off-Peak",
+        date: new Date().toISOString().slice(0, 10)
+      });
+      document.getElementById("mTrip").value = "";
+      document.getElementById("mFare").value = "";
+      persist();
+    }
+
+    function removeTrip(id) {
+      state.trips = state.trips.filter(t => t.id !== id);
+      persist();
+    }
+
+    function exportCSV() {
+      const rows = [["Date", "Route", "No", "Period", "Fare (KES)"], ...state.trips.map(t => [t.date, `"${t.label}"`, t.no, t.mode, t.fare])];
+      const blob = new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `matatupulse-fares-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+    }
+
+    function render() {
+      const modeBtn = document.getElementById("modeBtn");
+      modeBtn.textContent = state.isPeak ? "Peak / Rain" : "Off-Peak";
+      modeBtn.style.background = state.isPeak ? "var(--danger)" : "#334155";
+      modeBtn.style.color = "#fff";
+
+      const today = new Date().toISOString().slice(0, 10);
+      const month = today.slice(0, 7);
+      const todaySum = state.trips.filter(t => t.date === today).reduce((s, t) => s + t.fare, 0);
+      const monthSum = state.trips.filter(t => t.date.startsWith(month)).reduce((s, t) => s + t.fare, 0);
+      document.getElementById("todaySpend").textContent = `KES ${todaySum.toLocaleString()}`;
+      document.getElementById("monthSpend").textContent = `KES ${monthSum.toLocaleString()}`;
+
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const corr = document.getElementById("corridorFilter").value;
+      const allRoutes = [...state.customRoutes, ...DEFAULT_ROUTES];
+      const filtered = allRoutes.filter(r => {
+        const matchCorr = corr === "ALL" || r.corridor === corr;
+        const matchQ = !q || `${r.no} ${r.from} ${r.to} ${r.stops} ${r.corridor}`.toLowerCase().includes(q);
+        return matchCorr && matchQ;
+      });
+
+      document.getElementById("routesList").innerHTML = filtered.length
+        ? filtered.map(r => {
+            const activeFare = state.isPeak ? r.peak : r.offPeak;
+            return `<div class="route-item">
+              <div class="route-top">
+                <div>
+                  <span class="badge">Route ${r.no}</span> <strong style="font-size:0.92rem;">${r.from} → ${r.to}</strong>
+                  <div class="meta">Stops: ${r.stops}</div>
+                  <div class="meta">Off-Peak: KES ${r.offPeak} • Peak: KES ${r.peak}</div>
+                </div>
+                <div style="text-align:right;flex-shrink:0;">
+                  <div class="fare-pill">KES ${activeFare}</div>
+                  <button class="log-btn" style="margin-top:6px;" onclick="logRouteTrip('${r.id}')">+ Log</button>
+                </div>
+              </div>
+            </div>`;
+          }).join("")
+        : '<div class="meta" style="padding:10px 0;">No matching stages found. Tap "+ Save Route" to add one.</div>';
+
+      document.getElementById("tripsList").innerHTML = state.trips.length
+        ? state.trips.map(t => `<div class="route-item" style="display:flex;justify-content:space-between;align-items:center;">
+            <div><strong>${t.label}</strong><div class="meta">Route ${t.no} • ${t.mode} • ${t.date}</div></div>
+            <div style="display:flex;align-items:center;gap:6px;"><strong>KES ${t.fare}</strong><button class="del-btn" onclick="removeTrip(${t.id})">✕</button></div>
+          </div>`).join("")
+        : '<div class="meta">No trips logged yet. Tap "+ Log" on any route.</div>';
+    }
+
+    render();
+  </script>
+</body>
+</html>
